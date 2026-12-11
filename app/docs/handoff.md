@@ -6,30 +6,28 @@ Sửa chức năng đổi giờ đặt phòng (`PATCH /api/bookings/:id/reschedu
 
 ## 2. Trạng thái hiện tại
 
-- Giao diện đổi giờ trong `src/MyBookings.jsx` đã có sẵn form đổi giờ (chọn giờ bắt đầu, giờ kết thúc, gửi `PATCH /api/bookings/:id/reschedule`, hiển thị lỗi, và cập nhật danh sách bằng `result.booking`).
-- Bảng `bookings` trong `server/db.js` đã có cột `cancelled_at TEXT`.
-- Chức năng hủy booking (`PATCH /api/bookings/:id/cancel`) và lọc danh sách (`GET /api/bookings`) đã xử lý `cancelled_at IS NULL`.
-- **Lỗi hiện tại ở backend (`server/index.js`, dòng 66–94):** `PATCH /api/bookings/:id/reschedule` đang thực hiện `UPDATE bookings SET start_time = ?, end_time = ? WHERE id = ?` làm mất hoàn toàn lịch sử khung giờ cũ và không có transaction bảo vệ tính toàn vẹn dữ liệu.
-- Chưa triển khai sửa backend ở hội thoại này; chưa viết automated test; chưa commit/push.
+- **Đã hoàn thành sửa lỗi backend (`server/index.js`):** Endpoint `PATCH /api/bookings/:id/reschedule` đã được triển khai lại qua hàm `rescheduleBooking(database, id, {startTime, endTime})` chạy trong transaction SQLite (`BEGIN IMMEDIATE ... COMMIT` / `ROLLBACK`), thực hiện soft delete booking cũ (`cancelled_at`) và `INSERT` booking mới với giờ mới.
+- **Đã hoàn thiện `server/db.js`:** Tách hàm `createDatabase(dbPath)` (hỗ trợ DB bộ nhớ `':memory:'` cho test), bật `PRAGMA foreign_keys = ON` và `PRAGMA busy_timeout = 5000`.
+- **Đã viết và chạy toàn bộ automated tests (`server/reschedule.test.js`, script `npm test`):** 6/6 test PASS (gồm đổi giờ thành công, 404, 400, trùng giờ 409, rollback transaction khi `INSERT` lỗi, và kiểm tra không ảnh hưởng API cũ).
+- **Đã kiểm chứng thực tế bằng `npm run show:bookings`:** Xác nhận cả Trường hợp A (thành công, giữ dòng cũ với `cancelled_at`, thêm 1 dòng mới) và Trường hợp B (trùng giờ `409`, giữ nguyên dòng cũ `cancelled_at = null`, không tạo dòng mới).
+- **Đã tạo đầy đủ tài liệu:** `ai-log.md`, `docs/student-explanation.md`, `evidence/README.md`.
+- **Còn chờ sinh viên thực hiện thủ công:** Chụp 5 ảnh thật đặt vào `evidence/` theo `evidence/README.md`, kiểm tra lại code/tài liệu, sau đó thực hiện `git commit` và `git push`.
 
 ## 3. Các việc đã hoàn thành
 
-- Đã đọc và khảo sát toàn bộ cấu trúc dự án (`docs/handoff.md`, `server/db.js`, `server/index.js`, `server/show-bookings.js`, `src/MyBookings.jsx`, `package.json`).
-- Đã khởi chạy API server (`node server/index.js`) và tái hiện thực tế lỗi mất lịch sử khi đổi giờ:
-  - Tạo booking mẫu `id = 4` (`Phòng Sen`, `2026-12-16`, `09:00–10:00`).
-  - Gọi `PATCH /api/bookings/4/reschedule` đổi sang `11:00–12:00`.
-  - Xác minh bằng `npm run show:bookings` trước và sau khi đổi giờ.
-- Đã xác định nguyên nhân gốc rễ tại `server/index.js` dòng 91 (`UPDATE bookings SET start_time = ?, end_time = ? WHERE id = ?`).
-- Đã viết lại tài liệu bàn giao `docs/handoff.md` đầy đủ quy tắc nghiệp vụ và dữ liệu kiểm chứng.
+- Đã khảo sát toàn bộ dự án, tái hiện lỗi `UPDATE` ghi đè booking cũ và viết tài liệu bàn giao ban đầu.
+- Đã sửa `server/db.js` (tách `createDatabase(dbPath)`, bật `PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;`).
+- Đã sửa `server/index.js`: triển khai `rescheduleBooking` với transaction `BEGIN IMMEDIATE` → kiểm tra `existing` (`404`) → kiểm tra `clash` (`409`) → soft delete booking cũ (`cancelled_at = new Date().toISOString()`) → `INSERT` booking mới → `COMMIT` (hoặc `ROLLBACK` khi có lỗi, trả `500`).
+- Đã đối chiếu `src/MyBookings.jsx` (dòng 103–107): xác nhận frontend đã cập nhật thẻ booking bằng `result.booking` có `id` mới mà không cần sửa giao diện.
+- Đã thêm script `"test": "node --test"` trong `package.json` và tạo bộ 6 test tự động tại `server/reschedule.test.js`.
+- Đã chạy `npm test` (6/6 PASS) và chạy kiểm thử thực tế với `npm run show:bookings` cho cả Trường hợp A và Trường hợp B.
+- Đã tạo `ai-log.md`, `docs/student-explanation.md`, `evidence/README.md` và cập nhật `docs/handoff.md`.
 
-## 4. Các việc còn lại
+## 4. Các việc còn lại (thủ công bởi sinh viên)
 
-1. Sửa endpoint `PATCH /api/bookings/:id/reschedule` trong `server/index.js` theo đúng các quy tắc nghiệp vụ đã chốt (cancel booking cũ + insert booking mới trong một SQLite transaction).
-2. Kiểm tra lại `src/MyBookings.jsx` xem có cần điều chỉnh gì khi API trả về booking mới (với `id` mới) hay không.
-3. Viết và chạy automated tests cho cả trường hợp đổi giờ thành công và trường hợp trùng giờ / lỗi biên / rollback transaction.
-4. Kiểm thử thực tế trên dữ liệu SQLite bằng `npm run show:bookings` cho cả Trường hợp A (thành công) và Trường hợp B (trùng giờ).
-5. Chụp ảnh minh chứng lưu vào `evidence/`, hoàn thiện `ai-log.md`.
-6. Kiểm tra `git status`, `git diff`, commit với message `fix: preserve booking history when rescheduling` và push lên `CNTT4_AIDD_Session05_Ex06`.
+1. Tự chụp 5 ảnh minh chứng thật từ máy cá nhân lưu vào `evidence/` theo hướng dẫn trong `evidence/README.md`.
+2. Đọc lại `docs/student-explanation.md` và `ai-log.md`, tự chạy lại `npm test` và `npm run show:bookings` để xác nhận.
+3. Kiểm tra `git status`, `git diff`, thực hiện `git commit` và `git push` lên `CNTT4_AIDD_Session05_Ex06`.
 
 ## 5. Quyết định nghiệp vụ đã chốt
 
@@ -76,6 +74,9 @@ npm run dev
 # Xem dữ liệu thực tế trong SQLite
 npm run show:bookings
 
+# Chạy toàn bộ automated tests
+npm test
+
 # Reset dữ liệu về mặc định (nếu cần): tắt server, xóa server/data.db, chạy lại
 ```
 
@@ -106,18 +107,25 @@ npm run show:bookings
 - Đổi giờ với `endTime <= startTime` hoặc thiếu trường → HTTP `400`.
 - Khung giờ cũ sau khi đổi giờ thành công có thể đặt lại bình thường (vì booking cũ đã có `cancelled_at`).
 
-## 10. Kết quả kiểm thử thực tế (Hội thoại 1 – Tái hiện lỗi trước khi sửa)
+## 10. Kết quả kiểm thử thực tế
 
-- **Dữ liệu ban đầu (`npm run show:bookings`):** 3 dòng (`id` 1, 2, 3), tất cả `cancelled_at = null`.
-- **Tạo booking mẫu:** `POST /api/bookings` (`roomId: 1`, `owner: "Nam"`, `title: "Test doi gio Ex06"`, `date: "2026-12-16"`, `startTime: "09:00"`, `endTime: "10:00"`) → `201 {"ok":true}`. Tổng số dòng = 4 (`id = 4`, `09:00–10:00`, `cancelled_at = null`).
-- **Thực hiện đổi giờ:** `PATCH /api/bookings/4/reschedule` với `{"startTime":"11:00","endTime":"12:00"}` → `200 {"ok":true,"booking":{"id":4,...,"startTime":"11:00","endTime":"12:00"}}`.
-- **Dữ liệu sau đổi giờ (`npm run show:bookings`):**
-  - Tổng số dòng vẫn là **4** (không tăng thêm 1).
-  - Dòng `id = 4` bị ghi đè trực tiếp thành `11:00–12:00`, `cancelled_at` vẫn là `null`.
-  - Lịch sử khung giờ cũ `09:00–10:00` đã bị mất hoàn toàn.
+### Trước khi sửa (Hội thoại 1 – Tái hiện lỗi)
+- Tạo booking mẫu `id = 4` (`09:00–10:00`), đổi sang `11:00–12:00` → tổng số dòng vẫn là **4**, dòng `id = 4` bị ghi đè trực tiếp thành `11:00–12:00` (`cancelled_at = null`), mất lịch sử khung giờ cũ.
+
+### Sau khi sửa (Phiên hoàn thiện hiện tại)
+- **Automated tests (`npm test`):** **6/6 PASS, 0 FAIL** (`167.8 ms`):
+  - Đổi giờ thành công (soft delete + insert mới + tăng 1 dòng + đặt lại được khung giờ cũ).
+  - Booking không tồn tại / đã hủy (`404`).
+  - Giờ không hợp lệ (`400`).
+  - Trùng giờ (`409`, booking cũ giữ `cancelled_at = null`, không tạo dòng mới).
+  - Rollback transaction khi `INSERT` thất bại (`500`, dùng SQLite `BEFORE INSERT` trigger, booking cũ giữ `cancelled_at = null`).
+  - Không ảnh hưởng các API cũ (`GET /api/rooms`, `GET /api/bookings`, `POST /api/bookings`, `PATCH /api/bookings/:id/cancel`).
+- **Kiểm chứng SQLite thực tế (`npm run show:bookings`):**
+  - **Trường hợp A (Thành công):** Trước đổi giờ có 4 dòng (`id = 4`: `09:00–10:00`, `cancelled_at = null`). Sau `PATCH /api/bookings/4/reschedule` sang `11:00–12:00` → HTTP `200`, bảng có **5 dòng**: `id = 4` giữ nguyên `09:00–10:00` với `cancelled_at = '2026-12-11T08:53:19.877Z'`, `id = 5` mới tạo với `11:00–12:00` và `cancelled_at = null`.
+  - **Trường hợp B (Trùng giờ):** Tạo lịch chặn `id = 6` (`14:00–15:00`). Gọi `PATCH /api/bookings/5/reschedule` sang `14:30–15:30` → HTTP `409`. Bảng vẫn có **6 dòng**, không tạo booking mới, `id = 5` vẫn hoạt động (`11:00–12:00`, `cancelled_at = null`).
 
 ## 11. Những lỗi và rủi ro còn tồn tại
 
-- **Mất lịch sử đổi giờ:** Hiện tại `server/index.js` dòng 91 dùng `UPDATE` trực tiếp lên bản ghi cũ.
-- **Thiếu transaction / nguy cơ race condition:** Hiện tại kiểm tra trùng và cập nhật không nằm trong `BEGIN IMMEDIATE ... COMMIT`, nên nếu hai yêu cầu cùng đổi vào một khung giờ cùng lúc có thể gây chồng lấn lịch hoặc trạng thái dở dang (hủy cũ nhưng chưa tạo được mới).
-- **Dữ liệu test trong `server/data.db`:** Hiện tệp `server/data.db` đang có bản ghi test `id = 4` từ bước tái hiện; hội thoại 2 nên reset `server/data.db` sạch trước khi chạy kiểm thử cuối cùng và chụp ảnh minh chứng.
+- **Đã khắc phục hoàn toàn** lỗi mất lịch sử do `UPDATE` trực tiếp và lỗi thiếu transaction trong `PATCH /api/bookings/:id/reschedule`.
+- **Còn thiếu ảnh PNG thật trong `evidence/`:** Hiện mới có `evidence/README.md` hướng dẫn chi tiết; sinh viên cần tự chụp 5 ảnh thật từ máy cá nhân trước khi commit/push nộp bài.
+- **Lưu ý dữ liệu tạm:** `server/data.db` đã được đưa vào `.gitignore`; trước khi chụp ảnh `02-booking-before.png`, sinh viên nên xóa `server/data.db` cũ rồi chạy lại `npm run server` để có dữ liệu mẫu sạch.
